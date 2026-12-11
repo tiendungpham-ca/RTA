@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>poker-assist · Web Screen Share</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f131a;
+      --panel: #171d27;
+      --panel-2: #1e2633;
+      --border: #2c374b;
+      --text: #e6edf7;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { font-weight: 700; font-size: 15px; letter-spacing: 0.2px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.danger { background: var(--danger); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.9fr);
+      gap: 14px;
+      padding: 14px;
+      max-width: 1560px;
+      margin: 0 auto;
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button, select, input[type="number"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+    button.active { border-color: var(--warn); color: #fde68a; }
+
+    .subbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel-2);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .subbar label { display: inline-flex; align-items: center; gap: 6px; }
+    .subbar select, .subbar input[type="range"] { padding: 3px 6px; font-size: 12px; }
+
+    .preview-wrap {
+      position: relative;
+      background: #07090d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      min-height: 280px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-wrap.hidden-mode {
+      min-height: 68px;
+      padding: 16px;
+    }
+    video#previewVideo {
+      display: block;
+      max-width: 100%;
+      max-height: 70vh;
+      width: auto;
+      height: auto;
+      background: #000;
+    }
+    /* Khi ẩn preview: giữ video trong DOM kích thước 2x2 để Chromium không pause decode */
+    video#previewVideo.stealth-hidden {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      width: 2px;
+      height: 2px;
+      opacity: 0.01;
+      pointer-events: none;
+      z-index: -1;
+    }
+    canvas#overlayCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    canvas#overlayCanvas.roi-picking {
+      pointer-events: auto;
+      cursor: crosshair;
+    }
+    .placeholder {
+      color: var(--muted);
+      text-align: center;
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    .alert-banner {
+      display: none;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .alert-banner.show { display: block; }
+    .alert-banner.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #fecaca; }
+    .alert-banner.warn { background: rgba(245, 158, 11, 0.16); border-color: var(--warn); color: #fde68a; }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .metric {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .metric .v { font-size: 16px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+    .regions-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      min-height: 64px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .log-box {
+      background: #0a0d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      height: 280px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .log-line { margin-bottom: 2px; word-break: break-word; }
+    .log-line.alert { color: #fca5a5; font-weight: 600; }
+    .log-line.warn { color: #fcd34d; }
+    .log-line.ok { color: #86efac; }
+    .log-line.info { color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">poker-assist · Web Screen Share</div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span class="badge"><span id="wsDot" class="dot"></span><span id="wsText">WS: đang nối...</span></span>
+      <span class="badge"><span id="streamDot" class="dot"></span><span id="streamText">Stream: chưa chọn</span></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card">
+      <div class="toolbar">
+        <button id="btnDisplay" class="primary">Share Window / Screen</button>
+        <button id="btnMonitor">Share Entire Screen (Monitor)</button>
+        <button id="btnCamera">Use Camera / Capture Card</button>
+        <select id="cameraSelect" title="Chọn thiết bị video (Camera / USB Capture Card)" style="max-width:220px;">
+          <option value="">(Mặc định camera / capture card)</option>
+        </select>
+        <button id="btnRefreshCams" title="Làm mới danh sách thiết bị">↻</button>
+        <button id="btnStop" class="danger" disabled>Stop Sharing</button>
+      </div>
+
+      <div class="subbar">
+        <label>FPS:
+          <select id="fpsSelect">
+            <option value="5">5 fps</option>
+            <option value="10">10 fps</option>
+            <option value="15" selected>15 fps</option>
+            <option value="20">20 fps</option>
+            <option value="30">30 fps</option>
+          </select>
+        </label>
+        <label>JPEG Quality:
+          <input id="qualityRange" type="range" min="0.50" max="0.98" step="0.02" value="0.92" />
+          <span id="qualityVal">0.92</span>
+        </label>
+        <button id="btnTogglePreview">Ẩn Preview</button>
+        <button id="btnPickRoi" title="Kéo chuột trên preview để cắt vùng bàn poker khi share toàn màn hình">Chọn vùng ROI</button>
+        <button id="btnClearRoi" title="Xoá ROI crop">Xoá ROI</button>
+        <span id="roiLabel">ROI: toàn khung</span>
+      </div>
+
+      <div id="previewWrap" class="preview-wrap">
+        <div id="placeholderText" class="placeholder">
+          Bấm <b>Share Screen / Window</b> để chọn đúng cửa sổ bàn poker (hoặc toàn màn hình),<br />
+          hoặc bấm <b>Use Camera / Capture Card</b> để đọc từ USB HDMI Capture Card.
+        </div>
+        <video id="previewVideo" autoplay muted playsinline></video>
+        <canvas id="overlayCanvas"></canvas>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div id="alertBanner" class="alert-banner"></div>
+
+      <div class="metrics-grid">
+        <div class="metric"><div class="k">FPS (Nhận / Pipeline)</div><div id="mFps" class="v">0.0 / 0.0</div></div>
+        <div class="metric"><div class="k">Độ phân giải</div><div id="mRes" class="v">-</div></div>
+        <div class="metric"><div class="k">Trạng thái bàn</div><div id="mState" class="v">waiting</div></div>
+        <div class="metric"><div class="k">Black %</div><div id="mBlack" class="v">0.0%</div></div>
+        <div class="metric"><div class="k">Frame Drop</div><div id="mDrop" class="v">0</div></div>
+        <div class="metric"><div class="k">Độ trễ gửi-nhận</div><div id="mLat" class="v">0.0 ms</div></div>
+        <div class="metric"><div class="k">Changed / Total</div><div id="mFrames" class="v">0 / 0</div></div>
+        <div class="metric"><div class="k">Max Gap</div><div id="mGap" class="v">0 ms</div></div>
+      </div>
+
+      <div class="section-title">ChangeTracker / GridDelta Regions</div>
+      <div id="regionsBox" class="regions-box">Chưa có sự kiện thay đổi vùng.</div>
+
+      <div class="section-title">Log phân tích Real-time</div>
+      <div id="logBox" class="log-box"></div>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      const btnDisplay = document.getElementById("btnDisplay");
+      const btnMonitor = document.getElementById("btnMonitor");
+      const btnCamera = document.getElementById("btnCamera");
+      const cameraSelect = document.getElementById("cameraSelect");
+      const btnRefreshCams = document.getElementById("btnRefreshCams");
+      const btnStop = document.getElementById("btnStop");
+      const fpsSelect = document.getElementById("fpsSelect");
+      const qualityRange = document.getElementById("qualityRange");
+      const qualityVal = document.getElementById("qualityVal");
+      const btnTogglePreview = document.getElementById("btnTogglePreview");
+      const btnPickRoi = document.getElementById("btnPickRoi");
+      const btnClearRoi = document.getElementById("btnClearRoi");
+      const roiLabel = document.getElementById("roiLabel");
+
+      const previewWrap = document.getElementById("previewWrap");
+      const placeholderText = document.getElementById("placeholderText");
+      const video = document.getElementById("previewVideo");
+      const overlayCanvas = document.getElementById("overlayCanvas");
+      const overlayCtx = overlayCanvas.getContext("2d");
+
+      const wsDot = document.getElementById("wsDot");
+      const wsText = document.getElementById("wsText");
+      const streamDot = document.getElementById("streamDot");
+      const streamText = document.getElementById("streamText");
+      const alertBanner = document.getElementById("alertBanner");
+
+      const mFps = document.getElementById("mFps");
+      const mRes = document.getElementById("mRes");
+      const mState = document.getElementById("mState");
+      const mBlack = document.getElementById("mBlack");
+      const mDrop = document.getElementById("mDrop");
+      const mLat = document.getElementById("mLat");
+      const mFrames = document.getElementById("mFrames");
+      const mGap = document.getElementById("mGap");
+      const regionsBox = document.getElementById("regionsBox");
+      const logBox = document.getElementById("logBox");
+
+      const capCanvas = document.createElement("canvas");
+      const capCtx = capCanvas.getContext("2d", { alpha: false });
+      const MAGIC = [0x50, 0x4b, 0x41, 0x46]; // "PKAF"
+
+      let ws = null;
+      let mediaStream = null;
+      let previewHidden = false;
+      let encodingInFlight = false;
+      let tickerWorker = null;
+      let fallbackTimer = null;
+      let roiPicking = false;
+      let roiDragStart = null;
+      let roiDragCur = null;
+      let activeRoi = null; // [nx, ny, nw, nh]
+      let latestRegions = [];
+
+      function appendLog(text, level = "info") {
+        const line = document.createElement("div");
+        line.className = `log-line ${level}`;
+        const nowStr = new Date().toLocaleTimeString("en-GB", { hour12: false });
+        line.textContent = `[${nowStr}] ${text}`;
+        logBox.appendChild(line);
+        while (logBox.childElementCount > 300) {
+          logBox.removeChild(logBox.firstChild);
+        }
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      function setWsState(connected) {
+        wsDot.className = "dot " + (connected ? "ok" : "danger");
+        wsText.textContent = connected ? "WS: đã kết nối" : "WS: mất kết nối";
+      }
+
+      function setStreamState(active, label = "") {
+        streamDot.className = "dot " + (active ? "ok" : "");
+        streamText.textContent = active ? `Stream: ${label || "đang chạy"}` : "Stream: chưa chọn";
+        btnStop.disabled = !active;
+        placeholderText.style.display = active && !previewHidden ? "none" : "block";
+        if (!active && previewHidden) {
+          placeholderText.textContent = "Stream đã dừng.";
+        } else if (active && previewHidden) {
+          placeholderText.innerHTML = "Preview đang ẩn để tránh che bàn / lặp hình.<br/>Luồng frame vẫn đang gửi về Python.";
+        }
+      }
+
+      function showAlert(msg, kind = "danger") {
+        if (!msg) {
+          alertBanner.className = "alert-banner";
+          alertBanner.textContent = "";
+          return;
+        }
+        alertBanner.className = `alert-banner show ${kind}`;
+        alertBanner.textContent = msg;
+      }
+
+      function connectWs() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const url = `${proto}//${location.host}/ws`;
+        ws = new WebSocket(url);
+        ws.binaryType = "arraybuffer";
+
+        ws.onopen = () => {
+          setWsState(true);
+          appendLog("Đã nối WebSocket tới Python backend.", "ok");
+          if (activeRoi) {
+            ws.send(JSON.stringify({ type: "roi", roi: activeRoi, normalized: true }));
+          }
+        };
+
+        ws.onclose = () => {
+          setWsState(false);
+          appendLog("WebSocket ngắt kết nối — thử nối lại sau 1.5s...", "warn");
+          setTimeout(connectWs, 1500);
+        };
+
+        ws.onerror = () => {
+          setWsState(false);
+        };
+
+        ws.onmessage = (ev) => {
+          if (typeof ev.data !== "string") return;
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch { return; }
+
+          if (msg.type === "status") {
+            const rxFps = Number(msg.rx_fps || 0).toFixed(1);
+            const fps = Number(msg.fps || 0).toFixed(1);
+            mFps.textContent = `${rxFps} / ${fps}`;
+            mRes.textContent = msg.resolution ? `${msg.resolution[0]}x${msg.resolution[1]}` : "-";
+            mState.textContent = msg.state || "waiting";
+            mBlack.textContent = `${Number(msg.black_pct || 0).toFixed(1)}%`;
+            mDrop.textContent = String(msg.dropped_frames ?? 0);
+            mLat.textContent = `${Number(msg.latency_ms || 0).toFixed(1)} ms`;
+            mFrames.textContent = `${msg.changed_frames ?? 0} / ${msg.frames ?? 0}`;
+            mGap.textContent = `${Math.round(Number(msg.max_gap_ms || 0))} ms`;
+
+            if (msg.is_black || msg.state === "black") {
+              showAlert("CẢNH BÁO: Frame nhận được đang bị ĐEN / PHẲNG (kiểm tra 0x11 hoặc cửa sổ bị che/thu nhỏ)!", "danger");
+            } else if (msg.state === "stalled" || msg.state === "frozen") {
+              showAlert(`Trạng thái: ${msg.state} — bàn đang tĩnh hoặc không có frame mới.`, "warn");
+            } else {
+              showAlert("");
+            }
+
+            if (Array.isArray(msg.regions)) {
+              latestRegions = msg.regions;
+              if (msg.regions.length === 0) {
+                regionsBox.textContent = "Chưa có thay đổi vùng mới.";
+              } else {
+                const lines = msg.regions.map((r, i) =>
+                  `#${i + 1} [${r.zone}] box=${r.box.join(",")} norm=${r.norm.join(",")}`
+                );
+                regionsBox.textContent = `cells=${msg.cells || 0}\n` + lines.join("\n");
+              }
+              drawOverlay();
+            }
+          } else if (msg.type === "log") {
+            appendLog(msg.text || "", msg.level || "info");
+          }
+        };
+      }
+
+      async function refreshCameras() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devs = await navigator.mediaDevices.enumerateDevices();
+          const vids = devs.filter(d => d.kind === "videoinput");
+          const prev = cameraSelect.value;
+          cameraSelect.innerHTML = '<option value="">(Mặc định camera / capture card)</option>';
+          vids.forEach((d, idx) => {
+            const opt = document.createElement("option");
+            opt.value = d.deviceId;
+            opt.textContent = d.label || `Video Device #${idx + 1}`;
+            cameraSelect.appendChild(opt);
+          });
+          if (prev) cameraSelect.value = prev;
+        } catch (err) {
+          appendLog("Không liệt kê được thiết bị camera: " + err, "warn");
+        }
+      }
+
+      function stopStream(expectedStream = null) {
+        if (expectedStream && mediaStream && mediaStream !== expectedStream) return;
+        stopTicker();
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(t => t.stop());
+          mediaStream = null;
+        }
+        if (video.srcObject !== null) {
+          video.srcObject = null;
+        }
+        encodingInFlight = false;
+        setStreamState(false);
+        drawOverlay();
+      }
+
+      function sendClientLog(level, text) {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: "client_log", level, text }));
+        }
+      }
+
+      async function attachStream(stream, mode, label) {
+        stopStream();
+        const startedAt = performance.now();
+        const track = stream.getVideoTracks()[0];
+        const settings = (track && track.getSettings) ? track.getSettings() : {};
+        const surface = settings.displaySurface || "?";
+        const dims = `${settings.width || "?"}x${settings.height || "?"}`;
+        appendLog(`Chọn nguồn [${mode}]: ${label} (surface=${surface}, ${dims}, state=${track ? track.readyState : "?"})`, "info");
+
+        if (!track || track.readyState === "ended") {
+          const msg = `Luồng capture đã ở trạng thái ended ngay khi vừa chọn (${label}, surface=${surface}).`;
+          appendLog(msg, "alert");
+          showAlert(msg, "danger");
+          sendClientLog("alert", msg);
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+
+        mediaStream = stream;
+        track.addEventListener("ended", () => {
+          if (mediaStream !== stream) return;
+          const livedMs = Math.round(performance.now() - startedAt);
+          if (livedMs < 1500) {
+            const msg = `Luồng capture bị trình duyệt ngắt ngay sau ${livedMs}ms (surface=${surface}, label=${label}). Nguyên nhân thường gặp: cửa sổ poker chạy quyền Administrator cao hơn trình duyệt, bị thu nhỏ, hoặc Windows WGC từ chối cửa sổ (0x11). Hãy thử bấm "Share Entire Screen (Monitor)" + chọn vùng ROI, hoặc chạy trình duyệt cùng quyền.`;
+            appendLog(msg, "alert");
+            showAlert(msg, "danger");
+            sendClientLog("alert", msg);
+          } else {
+            const msg = `Chia sẻ màn hình đã dừng sau ${Math.round(livedMs / 1000)}s.`;
+            appendLog(msg, "warn");
+            sendClientLog("warn", msg);
+          }
+          stopStream(stream);
+        });
+
+        video.srcObject = stream;
+        try {
+          await video.play();
+        } catch (err) {
+          if (mediaStream !== stream || track.readyState === "ended") {
+            return;
+          }
+          throw err;
+        }
+
+        if (mediaStream !== stream || track.readyState === "ended") {
+          return;
+        }
+
+        showAlert("");
+        setStreamState(true, label);
+        appendLog(`Bắt đầu nguồn [${mode}]: ${label}`, "ok");
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: "meta", mode, label }));
+        }
+        startTicker();
+        refreshCameras();
+      }
+
+      async function startDisplayShare(preferMonitor = false) {
+        try {
+          const fps = Number(fpsSelect.value) || 15;
+          const videoOpts = { frameRate: { ideal: fps, max: 30 } };
+          if (preferMonitor) {
+            videoOpts.displaySurface = "monitor";
+          }
+          const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: videoOpts,
+            audio: false,
+            selfBrowserSurface: "exclude",
+            surfaceSwitching: "include",
+          });
+          const track = stream.getVideoTracks()[0];
+          const label = track ? track.label || "Screen/Window" : "Screen/Window";
+          await attachStream(stream, preferMonitor ? "monitor" : "display", label);
+        } catch (err) {
+          appendLog("Share Screen bị huỷ hoặc lỗi: " + err.message, "warn");
+        }
+      }
+
+      btnDisplay.addEventListener("click", () => startDisplayShare(false));
+      btnMonitor.addEventListener("click", () => startDisplayShare(true));
+
+      btnCamera.addEventListener("click", async () => {
+        try {
+          const fps = Number(fpsSelect.value) || 15;
+          const devId = cameraSelect.value;
+          const videoCfg = {
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: fps, max: 30 },
+          };
+          if (devId) videoCfg.deviceId = { exact: devId };
+          const stream = await navigator.mediaDevices.getUserMedia({ video: videoCfg, audio: false });
+          const track = stream.getVideoTracks()[0];
+          const label = track ? track.label || "Camera/CaptureCard" : "Camera/CaptureCard";
+          await attachStream(stream, "camera", label);
+        } catch (err) {
+          appendLog("Mở Camera / Capture Card thất bại: " + err.message, "alert");
+        }
+      });
+
+      btnRefreshCams.addEventListener("click", refreshCameras);
+      btnStop.addEventListener("click", () => {
+        stopStream();
+        appendLog("Đã dừng chia sẻ.", "info");
+      });
+
+      qualityRange.addEventListener("input", () => {
+        qualityVal.textContent = Number(qualityRange.value).toFixed(2);
+      });
+
+      fpsSelect.addEventListener("change", () => {
+        if (mediaStream) startTicker();
+      });
+
+      btnTogglePreview.addEventListener("click", () => {
+        previewHidden = !previewHidden;
+        video.classList.toggle("stealth-hidden", previewHidden);
+        previewWrap.classList.toggle("hidden-mode", previewHidden);
+        btnTogglePreview.textContent = previewHidden ? "Hiện Preview" : "Ẩn Preview";
+        setStreamState(Boolean(mediaStream), streamText.textContent.replace("Stream: ", ""));
+      });
+
+      function sendRoi(roi) {
+        activeRoi = roi;
+        if (roi) {
+          roiLabel.textContent = `ROI: ${roi.map(v => v.toFixed(3)).join(",")}`;
+        } else {
+          roiLabel.textContent = "ROI: toàn khung";
+        }
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: "roi", roi, normalized: true }));
+        }
+        drawOverlay();
+      }
+
+      btnPickRoi.addEventListener("click", () => {
+        if (previewHidden) {
+          appendLog("Hãy hiện preview trước khi kéo chọn vùng ROI.", "warn");
+          return;
+        }
+        roiPicking = !roiPicking;
+        btnPickRoi.classList.toggle("active", roiPicking);
+        overlayCanvas.classList.toggle("roi-picking", roiPicking);
+        drawOverlay();
+      });
+
+      btnClearRoi.addEventListener("click", () => {
+        roiPicking = false;
+        btnPickRoi.classList.remove("active");
+        overlayCanvas.classList.remove("roi-picking");
+        sendRoi(null);
+      });
+
+      function normPointFromEvent(ev) {
+        const rect = overlayCanvas.getBoundingClientRect();
+        const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+        return [x, y];
+      }
+
+      overlayCanvas.addEventListener("mousedown", (ev) => {
+        if (!roiPicking) return;
+        roiDragStart = normPointFromEvent(ev);
+        roiDragCur = roiDragStart;
+        drawOverlay();
+      });
+      overlayCanvas.addEventListener("mousemove", (ev) => {
+        if (!roiPicking || !roiDragStart) return;
+        roiDragCur = normPointFromEvent(ev);
+        drawOverlay();
+      });
+      overlayCanvas.addEventListener("mouseup", (ev) => {
+        if (!roiPicking || !roiDragStart) return;
+        roiDragCur = normPointFromEvent(ev);
+        const x0 = Math.min(roiDragStart[0], roiDragCur[0]);
+        const y0 = Math.min(roiDragStart[1], roiDragCur[1]);
+        const x1 = Math.max(roiDragStart[0], roiDragCur[0]);
+        const y1 = Math.max(roiDragStart[1], roiDragCur[1]);
+        roiDragStart = null;
+        roiDragCur = null;
+        roiPicking = false;
+        btnPickRoi.classList.remove("active");
+        overlayCanvas.classList.remove("roi-picking");
+        if (x1 - x0 >= 0.03 && y1 - y0 >= 0.03) {
+          sendRoi([x0, y0, x1 - x0, y1 - y0]);
+        } else {
+          drawOverlay();
+        }
+      });
+
+      function drawOverlay() {
+        const w = overlayCanvas.clientWidth || 1;
+        const h = overlayCanvas.clientHeight || 1;
+        if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+          overlayCanvas.width = w;
+          overlayCanvas.height = h;
+        }
+        overlayCtx.clearRect(0, 0, w, h);
+        if (previewHidden) return;
+
+        if (activeRoi) {
+          const [rx, ry, rw, rh] = activeRoi;
+          overlayCtx.strokeStyle = "#f59e0b";
+          overlayCtx.lineWidth = 2;
+          overlayCtx.strokeRect(rx * w, ry * h, rw * w, rh * h);
+        }
+        if (roiDragStart && roiDragCur) {
+          const x = Math.min(roiDragStart[0], roiDragCur[0]) * w;
+          const y = Math.min(roiDragStart[1], roiDragCur[1]) * h;
+          const rw = Math.abs(roiDragCur[0] - roiDragStart[0]) * w;
+          const rh = Math.abs(roiDragCur[1] - roiDragStart[1]) * h;
+          overlayCtx.strokeStyle = "#38bdf8";
+          overlayCtx.lineWidth = 2;
+          overlayCtx.setLineDash([5, 4]);
+          overlayCtx.strokeRect(x, y, rw, rh);
+          overlayCtx.setLineDash([]);
+        }
+        if (Array.isArray(latestRegions)) {
+          overlayCtx.strokeStyle = "#ef4444";
+          overlayCtx.lineWidth = 1.5;
+          for (const r of latestRegions) {
+            if (!r.norm) continue;
+            const [nx, ny, nw, nh] = r.norm;
+            overlayCtx.strokeRect(nx * w, ny * h, nw * w, nh * h);
+          }
+        }
+      }
+
+      function captureAndSend() {
+        if (!mediaStream || encodingInFlight) return;
+        if (!ws || ws.readyState !== 1) return;
+        if (ws.bufferedAmount > 2 * 1024 * 1024) return;
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        if (!vw || !vh) return;
+
+        if (capCanvas.width !== vw || capCanvas.height !== vh) {
+          capCanvas.width = vw;
+          capCanvas.height = vh;
+        }
+        capCtx.drawImage(video, 0, 0, vw, vh);
+        encodingInFlight = true;
+        const quality = Number(qualityRange.value) || 0.92;
+        const tsMs = Date.now();
+        capCanvas.toBlob(async (blob) => {
+          try {
+            if (!blob || !ws || ws.readyState !== 1) return;
+            const jpegBuf = await blob.arrayBuffer();
+            const out = new ArrayBuffer(12 + jpegBuf.byteLength);
+            const u8 = new Uint8Array(out);
+            u8.set(MAGIC, 0);
+            new DataView(out).setFloat64(4, tsMs, true);
+            u8.set(new Uint8Array(jpegBuf), 12);
+            ws.send(out);
+          } finally {
+            encodingInFlight = false;
+          }
+        }, "image/jpeg", quality);
+      }
+
+      function stopTicker() {
+        if (tickerWorker) {
+          tickerWorker.terminate();
+          tickerWorker = null;
+        }
+        if (fallbackTimer) {
+          clearInterval(fallbackTimer);
+          fallbackTimer = null;
+        }
+      }
+
+      function startTicker() {
+        stopTicker();
+        const fps = Math.max(1, Math.min(30, Number(fpsSelect.value) || 15));
+        const intervalMs = Math.round(1000 / fps);
+        try {
+          const workerSrc = `
+            let id = null;
+            self.onmessage = (e) => {
+              if (e.data && e.data.ms) {
+                if (id) clearInterval(id);
+                id = setInterval(() => self.postMessage(1), e.data.ms);
+              }
+            };
+          `;
+          const blob = new Blob([workerSrc], { type: "application/javascript" });
+          tickerWorker = new Worker(URL.createObjectURL(blob));
+          tickerWorker.onmessage = captureAndSend;
+          tickerWorker.postMessage({ ms: intervalMs });
+        } catch {
+          fallbackTimer = setInterval(captureAndSend, intervalMs);
+        }
+      }
+
+      window.addEventListener("resize", drawOverlay);
+      connectWs();
+      refreshCameras();
+    })();
+  </script>
+</body>
+</html>

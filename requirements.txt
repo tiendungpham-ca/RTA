@@ -1,12 +1,9 @@
 numpy>=1.26
 
-# --- capture (Windows only). Cài cái nào chạy cái đó, code tự fallback.
-bettercam>=0.0.4 ; sys_platform == "win32"
-dxcam>=0.0.5 ; sys_platform == "win32"
-windows-capture>=1.3.0 ; sys_platform == "win32"
+# --- webshare backend (HTTP + WebSocket + JPEG decode)
+aiohttp>=3.9
+pillow>=10.0
 
-psutil>=5.9
-
-# Mốc 2 mới cần:
+# Mốc 2 (nhận diện bài / OCR / solver):
 # opencv-python>=4.9
 # onnxruntime>=1.17
